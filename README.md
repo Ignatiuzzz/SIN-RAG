@@ -126,10 +126,3 @@ docker compose run --rm --no-deps api sh -c "pip install -r evaluation/requireme
 
 Los tres casos anotados sirven para ensayar el método. La precisión normativa, la fidelidad semántica, la usabilidad con contribuyentes y el rendimiento a escala requieren evaluación independiente. El validador comprueba procedencia, citas literales y algunas referencias dentro del texto. No demuestra que todas las paráfrasis de un modelo sean correctas.
 
-## Propuesta para Git
-
-**Commit sugerido**  
-`feat: implementar prototipo tributario con corpus versionado y recuperación RAG local`
-
-**Descripción breve del PR**  
-Incorpora la consulta pública y la administración documental del Régimen General con React y Django. Integra procesamiento asíncrono de PDF, embeddings locales, búsqueda en Qdrant, citas verificables y adaptadores LiteLLM. Incluye Compose, un documento oficial de demostración, pruebas de los flujos esenciales y trazabilidad académica.
