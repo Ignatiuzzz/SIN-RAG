@@ -1,0 +1,10 @@
+.env
+.local/
+__pycache__/
+.pytest_cache/
+*.pyc
+node_modules/
+dist/
+.venv/
+media/
+evaluation/results*.json

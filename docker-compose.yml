@@ -1,0 +1,74 @@
+name: orientacion-tributaria
+x-backend: &backend
+  image: orientacion-tributaria-backend:local
+  build: ./backend
+  env_file: .env
+  volumes:
+    - ./backend:/app
+    - documentos:/data/media
+    - modelos:/data/models
+    - ./corpus:/corpus:ro
+  depends_on:
+    db: {condition: service_healthy}
+    redis: {condition: service_healthy}
+    qdrant: {condition: service_started}
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: tributario
+      POSTGRES_DB: tributario
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Ejecute python init_env.py}
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tributario"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  qdrant:
+    image: qdrant/qdrant:v1.15.4
+    volumes: [vectores:/qdrant/storage]
+  api:
+    <<: *backend
+    command: sh -c "python manage.py migrate --noinput && exec gunicorn config.wsgi --bind 0.0.0.0:8000 --timeout 240 --threads 3"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/')"]
+      interval: 8s
+      timeout: 5s
+      retries: 25
+  worker:
+    <<: *backend
+    depends_on:
+      api: {condition: service_healthy}
+    command: celery -A config worker --loglevel=WARNING --concurrency=1 --pool=solo
+  gateway:
+    profiles: [ia]
+    image: ghcr.io/berriai/litellm:main-v1.81.3-stable
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}
+      REMOTE_CHAT_MODEL: ${REMOTE_CHAT_MODEL}
+      REMOTE_EMBEDDING_MODEL: ${REMOTE_EMBEDDING_MODEL}
+      REMOTE_STT_MODEL: ${REMOTE_STT_MODEL}
+      PROVIDER_API_KEY: ${PROVIDER_API_KEY:-}
+      LITELLM_LOG: ERROR
+    volumes: [./gateway/config.yaml:/app/config.yaml:ro]
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+  web:
+    build: ./frontend
+    ports: ["127.0.0.1:${WEB_PORT:-8743}:80", "127.0.0.1:${TLS_PORT:-8744}:443"]
+    volumes: [certificados:/data]
+    depends_on:
+      api: {condition: service_healthy}
+volumes:
+  postgres:
+  documentos:
+  modelos:
+  vectores:
+  certificados:

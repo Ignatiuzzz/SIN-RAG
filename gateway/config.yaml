@@ -1,0 +1,18 @@
+model_list:
+  - model_name: tributario-chat
+    litellm_params:
+      model: os.environ/REMOTE_CHAT_MODEL
+      api_key: os.environ/PROVIDER_API_KEY
+  - model_name: tributario-embeddings
+    litellm_params:
+      model: os.environ/REMOTE_EMBEDDING_MODEL
+      api_key: os.environ/PROVIDER_API_KEY
+  - model_name: tributario-transcription
+    litellm_params:
+      model: os.environ/REMOTE_STT_MODEL
+      api_key: os.environ/PROVIDER_API_KEY
+litellm_settings:
+  turn_off_message_logging: true
+  set_verbose: false
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

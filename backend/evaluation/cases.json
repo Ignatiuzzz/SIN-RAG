@@ -1,0 +1,29 @@
+[
+  {
+    "question": "¿Qué modalidades de facturación se usan para las ventas de combustible en el RCV?",
+    "reference": "El tríptico describe el registro de ventas de combustible con facturación manual y computarizada SFV.",
+    "pages": [
+      1
+    ],
+    "url": "https://www.impuestos.gob.bo/wp-content/uploads/2025/10/TRIPTICO-RCV-25-.pdf",
+    "version": "V1 · mayo 2025"
+  },
+  {
+    "question": "¿Qué constancia se obtiene después de consolidar las compras y ventas del RCV?",
+    "reference": "Al completar la consolidación se obtiene la constancia del Registro de Compras y Ventas.",
+    "pages": [
+      2
+    ],
+    "url": "https://www.impuestos.gob.bo/wp-content/uploads/2025/10/TRIPTICO-RCV-25-.pdf",
+    "version": "V1 · mayo 2025"
+  },
+  {
+    "question": "¿Dónde se descarga el formato del Registro de Compras y Ventas?",
+    "reference": "La edición indica que el formato se descarga desde la opción de registro masivo.",
+    "pages": [
+      2
+    ],
+    "url": "https://www.impuestos.gob.bo/wp-content/uploads/2025/10/TRIPTICO-RCV-25-.pdf",
+    "version": "V1 · mayo 2025"
+  }
+]

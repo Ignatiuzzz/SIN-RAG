@@ -1,0 +1,4 @@
+scikit-learn>=1.5,<2
+statsmodels>=0.14,<0.15
+# Solo si se habilita la evaluación de generación.
+ragas>=0.4,<0.5
