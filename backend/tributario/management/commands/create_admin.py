@@ -10,20 +10,33 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("email")
+        parser.add_argument(
+            "--restablecer",
+            action="store_true",
+            help="Cambiar la contraseña de una cuenta administrativa existente.",
+        )
 
     def handle(self, email, **options):
         email = email.strip().lower()
         try:
             validate_email(email)
-            if get_user_model().objects.filter(username=email).exists():
+            user = get_user_model().objects.filter(username=email).first()
+            if options["restablecer"] and (not user or not user.is_staff):
+                raise CommandError("El correo no corresponde a una cuenta administrativa existente.")
+            if user and not options["restablecer"]:
                 raise CommandError("Ya existe una cuenta con ese correo.")
-            password = getpass("Contraseña: ")
+            # Windows pipes can send CRLF to a Linux container running without a TTY.
+            password = getpass("Contraseña: ").rstrip("\r\n")
             password_validation.validate_password(password)
-            if password != getpass("Repite la contraseña: "):
+            if password != getpass("Repite la contraseña: ").rstrip("\r\n"):
                 raise CommandError("Las contraseñas difieren.")
-            get_user_model().objects.create_user(
-                username=email, email=email, password=password, is_staff=True
-            )
+            if user:
+                user.set_password(password)
+                user.save(update_fields=["password"])
+            else:
+                get_user_model().objects.create_user(
+                    username=email, email=email, password=password, is_staff=True
+                )
         except ValidationError as err:
             raise CommandError(" ".join(err.messages)) from err
-        self.stdout.write("Cuenta administrativa creada.")
+        self.stdout.write("Credencial administrativa guardada.")

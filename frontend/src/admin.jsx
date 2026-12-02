@@ -24,8 +24,9 @@ export function Login({ onSuccess }) {
     setError("");
     const form = Object.fromEntries(new FormData(e.target));
     try {
-      await api("login", "POST", form);
-      await onSuccess();
+      await api("session");
+      const session = await api("login", "POST", form);
+      onSuccess(session);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -300,7 +301,7 @@ export function Admin({ route, onExit, onExpired }) {
       setReport(data);
       setLoaded(true);
     } catch (e) {
-      if (e.status === 403) onExpired();
+      if (e.status === 403 && !e.csrfRejected) onExpired();
       else setInfo(e.message);
     }
   }
@@ -326,7 +327,7 @@ export function Admin({ route, onExit, onExpired }) {
       await refresh();
     } catch (e) {
       setInfo(e.message);
-      if (e.status === 403) onExpired();
+      if (e.status === 403 && !e.csrfRejected) onExpired();
       else await refresh();
     } finally {
       setWorking(false);

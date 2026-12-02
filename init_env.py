@@ -5,7 +5,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent
 template = (root / ".env.example").read_text(encoding="utf-8")
-for name in ("DJANGO_SECRET_KEY", "POSTGRES_PASSWORD", "LITELLM_MASTER_KEY"):
+for name in ("DJANGO_SECRET_KEY", "POSTGRES_PASSWORD", "LITELLM_MASTER_KEY", "CHAT_API_KEY"):
     template = template.replace(f"{name}=\n", f"{name}=sk-{secrets.token_hex(32)}\n")
 try:
     with (root / ".env").open("x", encoding="utf-8") as output:

@@ -4,11 +4,16 @@ Prototipo académico para consultar documentación oficial del Régimen General 
 
 ## Inicio local
 
+En el equipo que ya tiene el corpus y la cuenta administrativa, abre Docker Desktop y ejecuta `docker compose up -d --build --wait` desde esta carpeta. Abre la [consulta pública](http://localhost:8743) o el [panel administrativo](http://localhost:8743/#/acceso). Puedes comprobar los servicios con `docker compose ps`. Los volúmenes conservan los datos al detener y volver a iniciar el proyecto.
+
+### Primera instalación
+
 Necesitas Docker Desktop con contenedores Linux y Docker Compose. El inicializador se ejecuta con Python 3. La primera construcción descarga imágenes y paquetes. La primera indexación descarga los pesos del modelo público al volumen `modelos`.
 
 ```powershell
 python init_env.py
-docker compose up -d --build
+# En una copia nueva, configura NVIDIA_NIM_API_KEY en .env antes de continuar.
+docker compose up -d --build --wait
 docker compose ps
 docker compose exec api python manage.py load_corpus
 docker compose exec api python manage.py create_admin mi.correo@ejemplo.com
@@ -16,7 +21,9 @@ docker compose exec api python manage.py create_admin mi.correo@ejemplo.com
 
 El inicializador conserva el archivo `.env` si ya existe. El comando de cuenta pide la contraseña dos veces y Django la guarda como hash. Abre la [consulta pública](http://localhost:8743) o el [acceso administrativo](http://localhost:8743/#/acceso). En la instalación preparada durante el desarrollo ya hay una cuenta local. Sus datos están en `.local/acceso-administrativo.txt`, excluido de Git. En una copia nueva, usa `create_admin`.
 
-Caddy escucha únicamente en la interfaz de bucle local del equipo anfitrión. El puerto HTTP se puede modificar con `WEB_PORT` y el de HTTPS con `TLS_PORT`. Para detener el entorno conservando los datos, usa `docker compose --profile ia stop`.
+Caddy escucha únicamente en la interfaz de bucle local del equipo anfitrión. El puerto HTTP se puede modificar con `WEB_PORT` y el de HTTPS con `TLS_PORT`. Para detener el entorno conservando los datos, usa `docker compose stop`.
+
+Para elegir otra contraseña de la cuenta local, ejecuta `docker compose exec api python manage.py create_admin --restablecer admin@proyecto.local`. Actualiza la copia privada si cambias la contraseña. El volumen de PostgreSQL conserva el hash entre reinicios.
 
 ### Demostración con un PDF oficial
 
@@ -47,7 +54,7 @@ Las conversaciones viven en el estado de React. Se envían hasta cuatro turnos p
 ```text
 backend/config/          Django, rutas REST y aplicación Celery
 backend/tributario/      Modelos, migraciones, sesiones, corpus, procesamiento, búsqueda y gateway
-backend/tests/           Cuatro pruebas funcionales y de integración
+backend/tests/           Pruebas funcionales y de integración
 backend/evaluation/      Casos anotados y evaluación opcional
 frontend/src/            Consulta, fuentes, voz, acceso, corpus y supervisión
 frontend/tests/          Prueba de interacción y presentación de la evidencia real
@@ -81,11 +88,22 @@ Para una sesión que utilice exclusivamente HTTPS, establece `SECURE_COOKIES=1` 
 
 **Desarrollo sin claves.** FastEmbed ejecuta `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` en CPU. La prueba obtuvo vectores de 384 dimensiones. El trabajador escribe los pasajes por lotes, con solapamiento y localizadores estables dentro del intento. El sistema filtra por colección, vigencia, intento y similitud. Los controles de tema y de evidencia temporal son heurísticos. El umbral inicial `MIN_SCORE=0.42` requiere calibración con un corpus más amplio. [Modelo multilingüe](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2)
 
-**Proveedor real.** Confirma previamente qué modelo ofrece tu proveedor, el acceso de tu cuenta y las condiciones de tratamiento de las consultas y del audio. En `.env`, configura `PROVIDER_API_KEY` y los identificadores de despliegue. En el ejemplo de configuración los tres alias comparten una clave. Para proveedores distintos, ajusta las variables de clave y los parámetros correspondientes en `gateway/config.yaml` y en el servicio `gateway`. [Configuración de LiteLLM](https://docs.litellm.ai/docs/proxy/configuration/overview)
+**Proveedor de generación.** En `.env` establece `COMPOSE_PROFILES=ia`, `CHAT_ENABLED=1`, `AI_PROVIDER` y `AI_MODEL` (el identificador del servicio, sin prefijo de LiteLLM). Django usa siempre el alias `tributario-chat`. El gateway requiere únicamente la credencial del proveedor seleccionado.
+
+| AI_PROVIDER | AI_MODEL | Credencial o dirección |
+|---|---|---|
+| `nvidia_nim` | `mistralai/mistral-large-4-1t-a52b` | `NVIDIA_NIM_API_KEY` |
+| `openai` | Un modelo de chat habilitado en la cuenta | `OPENAI_API_KEY` |
+| `xai` | Un modelo Grok de chat habilitado en la cuenta | `XAI_API_KEY` |
+| `ollama` | La etiqueta del modelo instalado en Ollama | `OLLAMA_API_BASE=http://host.docker.internal:11434` |
+
+`AI_API_BASE` permite sustituir la URL del servicio. Déjala vacía para usar su dirección predeterminada. Aplica los cambios con `docker compose up -d --wait gateway api worker`. Los embeddings actuales usan FastEmbed local. Cambiar el proveedor generativo conserva el índice. `RAG_TOP_K=4` controla el máximo de fragmentos recuperados (1–10).
+
+**Perfil local anterior.** Con `AI_PROVIDER=`, `COMPOSE_PROFILES=ia,modelo-local`, `REMOTE_CHAT_MODEL=openai/qwen-local` y `CHAT_API_BASE=http://modelo:8080/v1` se puede seguir usando Qwen en CPU y su `CHAT_API_KEY` local. La configuración de embeddings y voz sigue siendo independiente.
 
 | Capacidad | Activación y alias |
 |---|---|
-| Orientación generada | `CHAT_ENABLED=1`, `REMOTE_CHAT_MODEL`, alias `tributario-chat`. Si existen evidencias, se pide una lista de pasos con identificador y cita literal. El servidor valida las referencias y construye los enlaces desde PostgreSQL. Una referencia inválida o una caída del proveedor devuelve evidencia extractiva identificada. |
+| Orientación generada | `CHAT_ENABLED=1`, `REMOTE_CHAT_MODEL`, alias `tributario-chat`. El modelo local recibe la pregunta y el pasaje mejor clasificado. Django adjunta el texto oficial, la edición y la página. Los proveedores remotos pueden fundamentar varios pasos en distintos pasajes. Si falla el proveedor o la validación, la interfaz muestra los pasajes recuperados. |
 | Embeddings remotos | `EMBEDDING_MODE=gateway`, `REMOTE_EMBEDDING_MODEL`, alias `tributario-embeddings`. Se activa independientemente del chat. |
 | Transcripción | `STT_ENABLED=1`, `REMOTE_STT_MODEL`, alias `tributario-transcription`. MediaRecorder captura hasta un minuto. El usuario revisa y corrige el texto antes de enviarlo. Sin motor, el botón informa la limitación. |
 | Lectura | SpeechSynthesis en el navegador, con controles de inicio y detención. La disponibilidad de voces en español depende del dispositivo. |
@@ -94,7 +112,7 @@ Para una sesión que utilice exclusivamente HTTPS, establece `SECURE_COOKIES=1` 
 docker compose --profile ia up -d --force-recreate gateway api worker
 ```
 
-La tabla académica cita `gpt-6.1-sol`, `text-embedding-3-small` y `gpt-transcribe`. Los nombres del archivo de ejemplo ilustran el enrutamiento. El arranque del gateway y el listado de alias se verificaron localmente. El acceso efectivo de una cuenta a esos modelos requiere credenciales y una solicitud autorizada. El perfil por defecto deja desactivadas ambas capacidades de pago y usa embeddings locales.
+La tabla académica cita `gpt-6.1-sol`, `text-embedding-3-small` y `gpt-transcribe`. La plantilla usa NVIDIA para las respuestas y FastEmbed para la búsqueda. La transcripción externa permanece desactivada.
 
 **Cambio de embeddings.** La colección se deriva del modo, el identificador de modelo, la versión de segmentación y `EMBEDDING_REVISION` (por defecto, 1). Si el proveedor cambia los pesos detrás de un mismo nombre, incrementa esa revisión. Reinicia API y trabajador con la misma configuración. En documentación, selecciona **Procesar versión** en cada versión vigente marcada para reindexar. El índice anterior se conserva separado. La recuperación exige un intento completo de la colección actual.
 

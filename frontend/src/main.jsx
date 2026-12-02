@@ -57,8 +57,9 @@ function App() {
           />
         ) : (
           <Login
-            onSuccess={async () => {
-              await refresh();
+            onSuccess={(session) => {
+              setConfig((previous) => ({ ...previous, ...session }));
+              setError("");
               location.hash = "/documentos";
             }}
           />

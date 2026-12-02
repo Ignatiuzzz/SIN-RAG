@@ -1,9 +1,22 @@
 import pytest
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from rest_framework.test import APIClient
 
 from tributario import gateway, rag
 from tributario.models import Audit
+
+
+@pytest.mark.django_db
+def test_admin_password_from_windows_pipe(monkeypatch):
+    account = "prueba@example.org"
+    password = "Local-demo-prueba-239"
+    monkeypatch.setattr("tributario.management.commands.create_admin.getpass", lambda _: password + "\r")
+    call_command("create_admin", account)
+    assert get_user_model().objects.get(username=account).check_password(password)
+    password = "Segunda-prueba-481"
+    call_command("create_admin", account, restablecer=True)
+    assert get_user_model().objects.get(username=account).check_password(password)
 
 
 @pytest.mark.django_db
@@ -31,6 +44,7 @@ def test_admin_session_and_csrf():
 @pytest.mark.django_db
 def test_context_scope_and_privacy(monkeypatch):
     api = APIClient()
+
     def query(question):
         return api.post("/api/query/", {"question": question}, format="json")
 

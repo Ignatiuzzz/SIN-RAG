@@ -21,7 +21,7 @@ def model_id():
 
 
 def collection():
-    identity = "|".join((*model_id(), "chunks-v2", os.getenv("EMBEDDING_REVISION", "1")))
+    identity = "|".join((*model_id(), "chunks-v4", os.getenv("EMBEDDING_REVISION", "1")))
     return "normativa_" + hashlib.sha256(identity.encode()).hexdigest()[:24]
 
 
@@ -71,7 +71,14 @@ def index(name, chunks):
         wait=True,
         points=[
             models.PointStruct(
-                id=str(chunk.id), vector=vector, payload={"job": chunk.job_id, "page": chunk.page}
+                id=str(chunk.id),
+                vector=vector,
+                payload={
+                    "document_id": chunk.job.version.document_id,
+                    "version_id": chunk.job.version_id,
+                    "job": chunk.job_id,
+                    "page": chunk.page,
+                },
             )
             for chunk, vector in zip(chunks, vectors, strict=True)
         ],

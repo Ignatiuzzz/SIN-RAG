@@ -6,14 +6,16 @@ Referencia de diseño: trabajo de grado de Abel Ignacio García Aguirre, seccion
 
 | Clave | Comprobación y resultado |
 |---|---|
-| S | Pytest, `test_admin_session_and_csrf`. Pasó la denegación de lectura anónima, el rechazo de un login sin CSRF y de credenciales inválidas, la apertura de sesión autorizada, el cierre, la invalidación del acceso y los eventos de auditoría. |
+| S | Pytest, `test_admin_session_and_csrf`. Pasó la denegación de lectura anónima, el rechazo de un login sin CSRF y de credenciales inválidas, la apertura de sesión autorizada, el cierre, la invalidación del acceso y los eventos de auditoría. Otra prueba verificó el restablecimiento de contraseña con saltos de línea de Windows. |
 | C | Pytest, `test_context_scope_and_privacy`. Pasaron la consulta vacía, la distinción entre ambigüedad, régimen excluido y corpus insuficiente, la aclaración de formulario y el seguimiento del RCV. La consulta pública de prueba no creó sesión ni evento administrativo. El endpoint STT informó indisponibilidad sin proveedor. |
 | R | Pytest, `test_generated_reference_validation`. Pasaron la validación de la referencia de control y el rechazo de índices, citas, artículos y cantidades inválidos. El adaptador informó la falta de clave. |
 | I | Pytest, `test_official_pdf_through_redis_qdrant_and_api`. PDF oficial de dos páginas. Rechazó fuente o archivo inválido y duplicados. Una publicación fallida se provocó en el ensayo. El reintento real viajó por Redis y un trabajador Celery, extrajo texto con PyMuPDF y generó embeddings en CPU. PostgreSQL y Qdrant fueron servicios de Compose. Se verificaron página, identificador de fragmento, frase sobre ventas de combustible, versión y enlace. Se probaron edición de metadatos, reemplazo de vigencia, exclusión en la siguiente consulta, auditoría y supervisión. |
-| U | Prueba DOM de React. Presentó la respuesta material obtenida en I, con el texto y enlace a la página del PDF, conservó el turno anterior, reinició el contexto y mantuvo vacíos localStorage y sessionStorage. Los dobles de MediaRecorder, STT y SpeechSynthesis verificaron inicio, detención, liberación del flujo, edición previa al envío y lectura del texto visible. |
-| D | Verificación de Compose y dependencias. Migraciones y comprobación de Django, compilación Vite, Caddy y su proxy, PostgreSQL, Redis, Qdrant, worker y gateway en ejecución. LiteLLM respondió a liveness y anunció los tres alias sin invocar inferencia. |
+| U | Prueba DOM de React. Presentó la respuesta material obtenida en I, con el texto y enlace a la página del PDF, conservó el turno anterior, reinició el contexto y mantuvo vacíos localStorage y sessionStorage. Los dobles de MediaRecorder, STT y SpeechSynthesis verificaron inicio, detención, liberación del flujo, edición previa al envío y lectura del texto visible. El formulario de seguimiento permaneció fuera del historial desplazable. Una segunda prueba verificó la renovación de CSRF y la entrega de la sesión al panel. La tercera cubre el cambio de token desde otra pestaña y el límite de un reintento ante un rechazo CSRF. |
+| D | Verificación de Compose y dependencias. Migraciones y comprobación de Django, compilación Vite, Caddy y su proxy, PostgreSQL, Redis, Qdrant, worker y gateway en ejecución. El servicio de modelo cargó Qwen en CPU. Se verificaron el acceso administrativo por Caddy y la generación de una respuesta con referencia a través de Django, LiteLLM y llama.cpp. |
 
-El resultado de la última batería fue **cuatro pruebas de backend aprobadas y una de frontend aprobada**. La prueba integrada utiliza una base PostgreSQL temporal y un trabajador conectado a una cola de prueba. React consume el resultado de esa ejecución mediante un transporte de prueba. El recorrido completo en un navegador gráfico y la grabación desde un micrófono físico siguen pendientes. El permiso para abrir el sitio desde el navegador integrado no se concedió.
+El resultado de la última batería fue **cinco pruebas de backend aprobadas y tres de frontend aprobadas**. La prueba integrada utiliza una base PostgreSQL temporal y un trabajador conectado a una cola de prueba. React consume el resultado de esa ejecución mediante un transporte de prueba. El recorrido completo en un navegador gráfico y la grabación desde un micrófono físico siguen pendientes. El permiso para abrir el sitio desde el navegador integrado no se concedió.
+
+Con la edición V1 de mayo de 2025 indexada, las tres preguntas sugeridas devolvieron orientación generada con cita del tríptico. La primera identificó la facturación manual y computarizada SFV (pág. 1). Las otras dos recuperaron el nombre de la Constancia de Registro de Compras y Ventas y la opción Registro Masivo (pág. 2). En una ejecución a través de Caddy las consultas tardaron 27, 5 y 2 segundos respectivamente, con la API recién reiniciada al comenzar. Una pregunta de IVA sin documentación obtuvo respaldo insuficiente y una de RTS quedó fuera de alcance.
 
 ## Estados
 
@@ -28,7 +30,7 @@ El resultado de la última batería fue **cuatro pruebas de backend aprobadas y 
 | RF3 | Consulta pública de texto | V | C, I, U |
 | RF4 | Contexto temporal para seguimiento | V | C, U |
 | RF5 | Nueva conversación descarta el contexto | V | U |
-| RF6 | Recuperación local y orientación generada por LiteLLM | IA | I verifica extracción y búsqueda. R verifica controles del generador. |
+| RF6 | Recuperación local y orientación generada por LiteLLM | V | I, R, D. Verificado con el PDF de demostración y generación local. |
 | RF7 | Referencias procedentes del documento realmente recuperado | V | R, I, U |
 | RF8 | Diferenciación de exclusiones y evidencia insuficiente | V | C, I. Cobertura semántica limitada por reglas y umbral. |
 | RF9 | PDF, metadatos, versiones y vigencia | V | I |
@@ -55,7 +57,7 @@ El resultado de la última batería fue **cuatro pruebas de backend aprobadas y 
 | ID | Prioridad | Componente y criterio | Estado | Evidencia |
 |---|---|---|---|---|
 | HU1 | Must | Enviar y validar pregunta | V | C, I, U |
-| HU2 | Must | Obtener orientación fundamentada generada | IA | I, R. Evidencia extractiva verificada. |
+| HU2 | Must | Obtener orientación fundamentada generada | V | I, R, D. Respuesta generada y vinculada al PDF de demostración. |
 | HU3 | Must | Seguir el tema de la conversación activa | V | C, U |
 | HU4 | Should | Comenzar otra conversación | V | U |
 | HU5 | Must | Identificar la fuente, edición y página | V | I, U |

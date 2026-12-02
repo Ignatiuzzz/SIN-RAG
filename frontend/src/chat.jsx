@@ -19,18 +19,18 @@ import { Voice } from "./voice";
 const suggestions = [
   [
     FileText,
-    "Facturación electrónica",
-    "¿Qué debo revisar para emitir una factura en línea?",
+    "Ventas de combustible",
+    "¿Qué modalidades de facturación se usan para las ventas de combustible en el RCV?",
   ],
   [
     BookOpen,
     "Registro de Compras y Ventas",
-    "¿Cómo puedo revisar la información de mi RCV?",
+    "¿Dónde se descarga el formato del Registro de Compras y Ventas?",
   ],
   [
     CalendarDays,
-    "Obligaciones tributarias",
-    "¿Qué necesito saber para preparar el Formulario 200?",
+    "Consolidación del RCV",
+    "¿Qué constancia se obtiene después de consolidar las compras y ventas del RCV?",
   ],
 ];
 const labels = {
@@ -73,9 +73,9 @@ export function Chat({ config }) {
     [speaking, setSpeaking] = useState(-1);
   const pending = useRef(),
     input = useRef(),
-    bottom = useRef(),
+    historyPane = useRef(),
     dialog = useRef();
-  const active = turns.length > 0;
+  const active = turns.length > 0 || busy;
   useEffect(
     () => () => {
       pending.current?.abort();
@@ -84,7 +84,11 @@ export function Chat({ config }) {
     [],
   );
   useEffect(() => {
-    if (active) bottom.current?.scrollIntoView({ block: "nearest" });
+    const history = historyPane.current;
+    const latest = history?.lastElementChild;
+    if (!latest) return;
+    const pane = window.getComputedStyle(history).overflowY === "auto" ? history : history.parentElement;
+    pane.scrollTop += latest.getBoundingClientRect().top - pane.getBoundingClientRect().top - 12;
   }, [turns, busy]);
   useEffect(() => {
     if (info) dialog.current?.showModal();
@@ -156,7 +160,7 @@ export function Chat({ config }) {
       <textarea
         aria-label="Consulta tributaria"
         ref={input}
-        value={draft}
+        value={busy ? "" : draft}
         maxLength={1600}
         disabled={busy}
         onChange={(e) => setDraft(e.target.value)}
@@ -189,9 +193,9 @@ export function Chat({ config }) {
           <ArrowRight size={20} />
         </button>
       </div>
-      {(notice || busy) && (
+      {notice && (
         <p role="status" className="feedback">
-          {busy ? "Buscando respaldo en documentos vigentes…" : notice}
+          {notice}
         </p>
       )}
     </form>
@@ -259,57 +263,62 @@ export function Chat({ config }) {
         </section>
       ) : (
         <div className="conversation">
-          <section className="thread">
-            {turns.map((t, i) => (
-              <div key={i} className="turn">
-                <div className="question">{t.question}</div>
-                <article className="answer">
-                  <h3>{labels[t.mode]}</h3>
-                  <p>{t.answer}</p>
-                  {t.sources.map((s, n) => (
-                    <blockquote key={s.id}>
-                      <small>
-                        [{n + 1}] {s.norm} · pág. {s.page}
-                      </small>
-                      {s.text}
-                    </blockquote>
-                  ))}
-                  <div className="answeractions">
-                    <button onClick={() => speak(t, i)}>
-                      {speaking === i ? (
-                        <Square size={15} />
-                      ) : (
-                        <Volume2 size={16} />
-                      )}{" "}
-                      {speaking === i ? "Detener" : "Escuchar respuesta"}
-                    </button>
-                    {t.sources.length > 0 && (
-                      <button
-                        onClick={() => {
-                          select(i);
-                          document
-                            .getElementById("fuentes")
-                            ?.scrollIntoView({ block: "nearest" });
-                        }}
-                      >
-                        <BookOpen size={16} /> Ver fuentes ({t.sources.length})
+          <div className="conversation-content">
+            <section className="thread" ref={historyPane} aria-label="Historial de la conversación">
+              {turns.map((t, i) => (
+                <div key={i} className="turn">
+                  <div className="question">{t.question}</div>
+                  <article className="answer">
+                    <h3>{labels[t.mode]}</h3>
+                    <p>{t.answer}</p>
+                    {t.sources.map((s, n) => (
+                      <blockquote key={s.id}>
+                        <small>
+                          [{n + 1}] {s.norm} · pág. {s.page}
+                        </small>
+                        {s.text}
+                      </blockquote>
+                    ))}
+                    <div className="answeractions">
+                      <button onClick={() => speak(t, i)}>
+                        {speaking === i ? (
+                          <Square size={15} />
+                        ) : (
+                          <Volume2 size={16} />
+                        )}{" "}
+                        {speaking === i ? "Detener" : "Escuchar respuesta"}
                       </button>
-                    )}
-                  </div>
-                </article>
-              </div>
-            ))}
-            {composer}
-            <div ref={bottom} />
-          </section>
-          <aside className="sources" id="fuentes">
-            <h3>Fuentes relacionadas</h3>
-            {turns[selected]?.sources.length ? (
-              <Sources sources={turns[selected].sources} />
-            ) : (
-              <p>Esta respuesta no incluye referencias documentales.</p>
-            )}
-          </aside>
+                      {t.sources.length > 0 && (
+                        <button
+                          onClick={() => {
+                            select(i);
+                            document
+                              .getElementById("fuentes")
+                              ?.scrollIntoView({ block: "nearest" });
+                          }}
+                        >
+                          <BookOpen size={16} /> Ver fuentes ({t.sources.length})
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                </div>
+              ))}
+              {busy && <div className="turn">
+                <div className="question">{draft.trim()}</div>
+                <p className="feedback" role="status">Consultando las fuentes y preparando la respuesta…</p>
+              </div>}
+            </section>
+            <aside className="sources" id="fuentes">
+              <h3>Fuentes relacionadas</h3>
+              {turns[selected]?.sources.length ? (
+                <Sources sources={turns[selected].sources} />
+              ) : (
+                <p>{busy ? "Buscando respaldo documental…" : "Esta respuesta no incluye referencias documentales."}</p>
+              )}
+            </aside>
+          </div>
+          <div className="followup">{composer}</div>
         </div>
       )}
       <dialog ref={dialog} onClose={() => setInfo("")}>

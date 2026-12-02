@@ -382,13 +382,48 @@ dialog {
 .connection button {
   text-decoration: underline;
 }
+.shell:has(.conversation) {
+  min-height: 100dvh;
+}
+main:has(> .conversation) {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+main:has(> .conversation) .top {
+  flex: none;
+}
 .conversation {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(190px, 24%);
-  min-height: calc(100vh - 74px);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "history sources" "composer sources";
+}
+.conversation-content {
+  display: contents;
 }
 .thread {
-  padding: 25px clamp(16px, 2.5vw, 40px);
+  grid-area: history;
+  overflow-y: auto;
+  padding: 25px clamp(16px, 2.5vw, 40px) 0;
+}
+.conversation .sources {
+  grid-area: sources;
+  overflow-y: auto;
+}
+.followup {
+  grid-area: composer;
+  background: #f7f9fc;
+  border-top: 1px solid var(--border);
+  padding: 12px clamp(16px, 2.5vw, 40px) max(16px, env(safe-area-inset-bottom));
+}
+.followup textarea {
+  resize: none;
+  max-height: min(160px, 20dvh);
+  min-height: min(68px, 14dvh);
 }
 .turn {
   margin: 10px 0 26px;
@@ -860,7 +895,16 @@ dialog h2 {
     text-align: left;
   }
   .conversation {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "history" "composer";
+  }
+  .conversation-content {
+    grid-area: history;
     display: block;
+    overflow-y: auto;
+  }
+  .thread, .conversation .sources {
+    overflow: visible;
   }
   .sources {
     border-top: 1px solid var(--border);

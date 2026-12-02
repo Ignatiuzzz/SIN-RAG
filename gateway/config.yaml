@@ -2,7 +2,8 @@ model_list:
   - model_name: tributario-chat
     litellm_params:
       model: os.environ/REMOTE_CHAT_MODEL
-      api_key: os.environ/PROVIDER_API_KEY
+      api_base: os.environ/CHAT_API_BASE
+      api_key: os.environ/CHAT_API_KEY
   - model_name: tributario-embeddings
     litellm_params:
       model: os.environ/REMOTE_EMBEDDING_MODEL
@@ -14,5 +15,7 @@ model_list:
 litellm_settings:
   turn_off_message_logging: true
   set_verbose: false
+router_settings:
+  num_retries: 0
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

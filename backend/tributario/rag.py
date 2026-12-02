@@ -1,5 +1,7 @@
+import os
 import re
 import unicodedata
+from collections import Counter
 from uuid import UUID
 from django.db.models import OuterRef, Subquery
 
@@ -81,6 +83,15 @@ def eligible():
     return ready.filter(pk=Subquery(latest))
 
 
+def terms(text):
+    ignored = {"para", "como", "cuando", "donde", "cual", "quiero", "puedo", "debo", "despues", "sobre"}
+    return {
+        word[:7]
+        for word in re.findall(r"[a-z0-9]+", fold(text))
+        if len(word) >= 4 and word not in ignored
+    }
+
+
 def retrieve(question):
     jobs = list(eligible().values_list("pk", flat=True))
     if not jobs:
@@ -109,21 +120,39 @@ def retrieve(question):
         ):
             continue
         refs.append(
-            {
-                "id": str(chunk.pk),
-                "title": document.title,
-                "norm": document.identifier,
-                "version": version.label,
-                "version_id": version.pk,
-                "page": chunk.page,
-                "article": chunk.article,
-                "url": version.official_url,
-                "text": chunk.text,
-            }
+            (
+                hit.score,
+                {
+                    "id": str(chunk.pk),
+                    "title": document.title,
+                    "norm": document.identifier,
+                    "version": version.label,
+                    "version_id": version.pk,
+                    "page": chunk.page,
+                    "article": chunk.article,
+                    "url": version.official_url,
+                    "text": chunk.text,
+                },
+            )
         )
-        if len(refs) == 4:
-            break
-    return refs
+    # Give uncommon query terms in the shortlisted passages a modest boost.
+    # This distinguishes a specific procedure from a semantically similar generic section.
+    query_terms = terms(question)
+    frequency = Counter(term for _, ref in refs for term in terms(ref["text"]) & query_terms)
+    weights = {term: 1 / count for term, count in frequency.items()}
+    denominator = sum(weights.values()) or 1
+    # In "qué constancia se obtiene", the named object is a stronger cue than
+    # a shared word in the surrounding procedure. Only boost terms in a candidate.
+    requested = re.search(r"\bqu[eé]\s+([a-záéíóúñ]{4,})\b", question.lower())
+    focus = terms(requested.group(1)) if requested else set()
+
+    def relevance(candidate):
+        cosine, ref = candidate
+        overlap = query_terms & terms(ref["text"])
+        return cosine + 0.45 * sum(weights[t] for t in overlap) / denominator + 0.2 * bool(focus & overlap)
+
+    limit = max(1, min(10, int(os.getenv("RAG_TOP_K", "4"))))
+    return [ref for _, ref in sorted(refs, key=relevance, reverse=True)[:limit]]
 
 
 def valid_steps(steps, refs):
@@ -171,6 +200,13 @@ def orient(question, history):
 def grounded_answer(query):
     refs = retrieve(query)
     if not refs:
+        if not eligible().exists():
+            return result(
+                "sin_evidencia",
+                "Todavía no hay fuentes vigentes con indexación completada. "
+                "Administración puede revisar el estado del corpus en el panel. "
+                "Cuando haya una fuente disponible podrás repetir tu pregunta.",
+            )
         return result(
             "sin_evidencia",
             "El corpus vigente no aporta evidencia suficiente para responder esta consulta.",
@@ -189,10 +225,8 @@ def grounded_answer(query):
             ).count() == len(checked["sources"]):
                 return checked
             message = "La orientación generada no superó la comprobación de referencias. Puedes revisar los pasajes recuperados."
-        except gateway.ProviderUnavailable:
-            message = (
-                "El proveedor de generación no está disponible. Puedes revisar los pasajes recuperados."
-            )
+        except gateway.ProviderUnavailable as exc:
+            message = (str(exc) or "El proveedor de generación no está disponible.") + " Puedes revisar los pasajes recuperados."
     valid = {
         str(x)
         for x in Chunk.objects.filter(job__in=eligible(), id__in=[r["id"] for r in refs]).values_list(
