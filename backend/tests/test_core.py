@@ -79,3 +79,20 @@ def test_generated_reference_validation(monkeypatch):
     monkeypatch.delenv("LITELLM_MASTER_KEY", raising=False)
     with pytest.raises(gateway.ProviderUnavailable):
         gateway.request("chat/completions")
+
+
+def test_verified_excerpt_survives_unsupported_example():
+    quote = "Escribe el año con cuatro dígitos, por ejemplo 2014."
+    ref = {"id": "a", "text": quote + " FOLIO: reservado."}
+    step = {"fuente": 1, "explicacion": "Escribe el año como 2024.", "cita": quote}
+    answer = rag.valid_steps([step], [ref], use_literal_on_mismatch=True)
+    assert answer["mode"] == "extractivo"
+    assert answer["answer"] == quote + " [1]"
+    assert answer["sources"][0]["text"] == quote
+    assert rag.valid_steps([{**step, "cita": "Un pasaje que no existe."}], [ref], use_literal_on_mismatch=True) is None
+
+
+def test_duplicate_form_copies_leave_room_for_other_instructions():
+    ref = {"version_id": 1, "article": "", "text": "Texto de cabecera"}
+    other = {**ref, "text": "Instrucción del período"}
+    assert rag.distinct_passages([ref, {**ref, "page": 4}, other]) == [ref, other]

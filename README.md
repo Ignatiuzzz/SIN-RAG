@@ -94,6 +94,7 @@ Para una sesión que utilice exclusivamente HTTPS, establece `SECURE_COOKIES=1` 
 |---|---|---|
 | `nvidia_nim` | `mistralai/mistral-large-4-1t-a52b` | `NVIDIA_NIM_API_KEY` |
 | `openai` | Un modelo de chat habilitado en la cuenta | `OPENAI_API_KEY` |
+| `groq` | `openai/gpt-oss-20b` | `GROQ_API_KEY` |
 | `xai` | Un modelo Grok de chat habilitado en la cuenta | `XAI_API_KEY` |
 | `ollama` | La etiqueta del modelo instalado en Ollama | `OLLAMA_API_BASE=http://host.docker.internal:11434` |
 

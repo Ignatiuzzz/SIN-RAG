@@ -4,6 +4,8 @@ model_list:
       model: os.environ/REMOTE_CHAT_MODEL
       api_base: os.environ/CHAT_API_BASE
       api_key: os.environ/CHAT_API_KEY
+      timeout: os.environ/CHAT_TIMEOUT_S
+      max_retries: 0
   - model_name: tributario-embeddings
     litellm_params:
       model: os.environ/REMOTE_EMBEDDING_MODEL

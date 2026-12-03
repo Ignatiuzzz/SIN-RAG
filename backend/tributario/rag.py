@@ -86,9 +86,7 @@ def eligible():
 def terms(text):
     ignored = {"para", "como", "cuando", "donde", "cual", "quiero", "puedo", "debo", "despues", "sobre"}
     return {
-        word[:7]
-        for word in re.findall(r"[a-z0-9]+", fold(text))
-        if len(word) >= 4 and word not in ignored
+        word[:7] for word in re.findall(r"[a-z0-9]+", fold(text)) if len(word) >= 4 and word not in ignored
     }
 
 
@@ -96,32 +94,65 @@ def retrieve(question):
     jobs = list(eligible().values_list("pk", flat=True))
     if not jobs:
         return []
-    hits = vectors.search(vectors.collection(), question, jobs)
+    overview = re.search(
+        r"antes de (?:llenar|completar|presentar)|aspectos generales|instrucciones generales", fold(question)
+    )
+    search_text = question
+    if overview:
+        search_text += (
+            " Instrucciones generales de llenado, identificación, datos de cabecera y presentación."
+        )
+    hits = vectors.search(vectors.collection(), search_text, jobs)
     # Relational recheck after search also rejects stale, failed or partially written batches.
     chunks = (
         Chunk.objects.select_related("job__version__document")
         .filter(job__in=eligible(), pk__in=[p.id for p in hits])
         .in_bulk()
     )
+    candidates = [(hit.score, chunks[UUID(str(hit.id))]) for hit in hits if UUID(str(hit.id)) in chunks]
+    # For a named form found by vector search, also consult its indexed instructions.
+    # The form's header and its general instructions can score below accounting rows.
+    form = re.search(r"\bformulario\s+(\d+)\b", fold(question))
+    period = bool(re.search(r"\b(?:periodo|mes|ano)\b", fold(question)))
+    if form and candidates and (overview or period):
+        form_jobs = {
+            c.job_id
+            for _, c in candidates
+            if re.search(
+                rf"\b{form[1]}\b", c.job.version.document.title + " " + c.job.version.document.identifier
+            )
+        }
+        pattern = (
+            r"^(ASPECTOS GENERALES|INSTRUCCIONES GENERALES|DATOS DE CABECERA)\y"
+            if overview
+            else r"PER[IÍ]ODO (MES|AÑO)\s*\("
+        )
+        sections = (
+            Chunk.objects.select_related("job__version__document")
+            .filter(job_id__in=form_jobs, job__in=eligible(), text__iregex=pattern)
+            .order_by("page", "ordinal")
+        )
+        candidates = [(candidates[0][0], c) for c in sections[:12]] + candidates
     refs = []
-    for hit in hits:
-        chunk = chunks.get(UUID(str(hit.id)))
-        if not chunk:
-            continue
+    for score, chunk in candidates:
         version = chunk.job.version
         document = version.document
-        if topics(question) and not topics(question).intersection(
-            topics(chunk.text + " " + document.title)
-        ):
+        if topics(question) and not topics(question).intersection(topics(chunk.text + " " + document.title)):
             continue
         # A deadline question needs actual temporal evidence in the passage.
         if re.search(r"cuando|plazo|vence|vencimiento", fold(question)) and not re.search(
             r"\b(?:dias?|mes|meses|hasta|fecha|plazo|anual|mensual|vencimiento)\b", fold(chunk.text)
         ):
             continue
+        # A heading alone cannot support an instruction. Look for the actual body.
+        if (
+            re.fullmatch(r"instructivo de llenado del formulario.{0,90}", fold(chunk.text))
+            and len(chunk.text.split()) <= 14
+        ):
+            continue
         refs.append(
             (
-                hit.score,
+                score,
                 {
                     "id": str(chunk.pk),
                     "title": document.title,
@@ -149,16 +180,45 @@ def retrieve(question):
     def relevance(candidate):
         cosine, ref = candidate
         overlap = query_terms & terms(ref["text"])
-        return cosine + 0.45 * sum(weights[t] for t in overlap) / denominator + 0.2 * bool(focus & overlap)
+        intro = overview and re.match(
+            r"aspectos generales|datos de cabecera|instrucciones generales", fold(ref["text"])
+        )
+        return (
+            cosine
+            + 0.45 * sum(weights[t] for t in overlap) / denominator
+            + 0.2 * bool(focus & overlap)
+            + 0.5 * bool(intro)
+        )
 
     limit = max(1, min(10, int(os.getenv("RAG_TOP_K", "4"))))
-    return [ref for _, ref in sorted(refs, key=relevance, reverse=True)[:limit]]
+    ranked = [ref for _, ref in sorted(refs, key=relevance, reverse=True)]
+    return distinct_passages(ranked)[:limit]
 
 
-def valid_steps(steps, refs):
+def distinct_passages(refs):
+    # Select before applying TOP_K so another instruction can fill each vacated slot.
+    distinct = []
+    for ref in refs:
+        text = "".join(ref["text"].split())
+        for i, previous in enumerate(distinct):
+            if (ref["version_id"], ref["article"]) != (previous["version_id"], previous["article"]):
+                continue
+            old = "".join(previous["text"].split())
+            if old == text or (len(text) >= 100 and text in old):
+                break
+            if len(old) >= 100 and old in text:
+                distinct[i] = ref
+                break
+        else:
+            distinct.append(ref)
+    return distinct
+
+
+def valid_steps(steps, refs, *, use_literal_on_mismatch=False):
     if not isinstance(steps, list) or not 1 <= len(steps) <= 8:
         return None
-    lines, used = [], []
+    lines, used, excerpts = [], [], []
+    literal_count = 0
     for step in steps:
         if not isinstance(step, dict):
             return None
@@ -171,21 +231,31 @@ def valid_steps(steps, refs):
         ):
             return None
         source = refs[index - 1]
-        if (
-            not line.strip()
-            or len(line) > 1200
-            or len(quote.strip()) < 12
-            or quote not in source["text"]
-        ):
+        if not line.strip() or len(line) > 1200 or len(quote.strip()) < 12 or quote not in source["text"]:
             return None
-        if re.search(r"https?[:/]|www\.|art[ií]culo|\bart\.|\bley\s+\d|\brnd\s+\d|\[\d", line, re.I):
+        stray_ref = re.search(r"https?[:/]|www\.|art[ií]culo|\bart\.|\bley\s+\d|\brnd\s+\d|\[\d", line, re.I)
+        new_numbers = set(re.findall(r"\d+(?:[.,]\d+)?", line)) - set(re.findall(r"\d+(?:[.,]\d+)?", quote))
+        if not use_literal_on_mismatch and (stray_ref or new_numbers):
             return None
-        if not set(re.findall(r"\d+(?:[.,]\d+)?", line)).issubset(re.findall(r"\d+(?:[.,]\d+)?", quote)):
-            return None
+        if use_literal_on_mismatch:
+            # Prefer the actual selected instruction over a paraphrase introducing
+            # unsupported terminology (e.g. a new document requirement) or amounts.
+            vocabulary = {word[:5] for word in re.findall(r"[a-z]{6,}", fold(quote))}
+            additions = {word[:5] for word in re.findall(r"[a-z]{6,}", fold(line))} - vocabulary
+            if stray_ref or new_numbers or additions:
+                line = quote
+            if line == quote:
+                literal_count += 1
         if source not in used:
             used.append(source)
-        lines.append(f"{line.strip()} [{used.index(source) + 1}]")
-    return result("generado", "\n\n".join(lines), used)
+            excerpts.append([])
+        position = used.index(source)
+        if quote not in excerpts[position]:
+            excerpts[position].append(quote)
+        lines.append(f"{line.strip()} [{position + 1}]")
+    cited = [{**source, "text": " […] ".join(quotes)} for source, quotes in zip(used, excerpts)]
+    mode = "extractivo" if literal_count == len(lines) else "generado"
+    return result(mode, "\n\n".join(lines), cited)
 
 
 def orient(question, history):
@@ -193,7 +263,8 @@ def orient(question, history):
     if decision:
         return decision
     response = grounded_answer(query)
-    response["subject"] = ", ".join(sorted(topics(query))) or query[:220]
+    form = re.search(r"\bformulario\s+\d+\b", query, re.I)
+    response["subject"] = form.group() if form else (", ".join(sorted(topics(query))) or query[:220])
     return response
 
 
@@ -219,14 +290,16 @@ def grounded_answer(query):
                 return result(
                     "sin_evidencia", "Los pasajes encontrados no permiten fundamentar una orientación."
                 )
-            checked = valid_steps(steps, refs)
+            checked = valid_steps(steps, refs, use_literal_on_mismatch=os.getenv("AI_PROVIDER") == "groq")
             if checked and Chunk.objects.filter(
                 id__in=[r["id"] for r in checked["sources"]], job__in=eligible()
             ).count() == len(checked["sources"]):
                 return checked
             message = "La orientación generada no superó la comprobación de referencias. Puedes revisar los pasajes recuperados."
         except gateway.ProviderUnavailable as exc:
-            message = (str(exc) or "El proveedor de generación no está disponible.") + " Puedes revisar los pasajes recuperados."
+            message = (
+                str(exc) or "El proveedor de generación no está disponible."
+            ) + " Puedes revisar los pasajes recuperados."
     valid = {
         str(x)
         for x in Chunk.objects.filter(job__in=eligible(), id__in=[r["id"] for r in refs]).values_list(
